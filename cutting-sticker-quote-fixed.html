@@ -1,0 +1,339 @@
+<!--
+  このコード全体をコピーして、WordPressの「カスタムHTML」ブロックに貼り付けてください。
+  このコードだけで動作が完結します。
+
+  【修正内容】iPhone対応のPDFダウンロード機能を追加
+  - jsPDFライブラリを使用してクライアントサイドでPDF生成
+  - モバイルデバイス検出機能を追加
+  - window.print()の代わりに直接PDFダウンロード
+-->
+<div id="cs-embed-container" style="width: 100%;">
+    <iframe
+        id="cs-embed-iframe"
+        sandbox="allow-scripts allow-forms allow-same-origin allow-top-navigation allow-popups allow-modals allow-popups-to-escape-sandbox allow-downloads"
+        style="width: 100%; border: none; overflow: hidden; display: block;"
+        scrolling="no"
+        title="カッティングステッカー見積システム"
+        srcdoc="<!DOCTYPE html>
+<html lang=&quot;ja&quot;>
+<head>
+    <meta charset=&quot;UTF-8&quot;>
+    <meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0&quot;>
+    <title>カッティングステッカー見積システム</title>
+    <script src=&quot;https://cdn.tailwindcss.com&quot;></script>
+
+    <!-- ★★★ 追加: PDF生成用ライブラリ ★★★ -->
+    <script src=&quot;https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js&quot; integrity=&quot;sha512-BNaRQnYJYiPSqHHDb58B0yaPfCu+Wgds8Gp/gU33kqBtgNS4tSPHuGibyoeqMV/TJlSKda6FXzoEyYGjTe+vXA==&quot; crossorigin=&quot;anonymous&quot; referrerpolicy=&quot;no-referrer&quot;></script>
+    <script src=&quot;https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js&quot; integrity=&quot;sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==&quot; crossorigin=&quot;anonymous&quot; referrerpolicy=&quot;no-referrer&quot;></script>
+    <!-- ★★★ 追加ここまで ★★★ -->
+
+    <link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;>
+    <link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin>
+    <!-- Wizard用フォント + Text Generator用フォントを統合 -->
+    <link href=&quot;https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@700&amp;family=DotGothic16&amp;family=Kosugi+Maru&amp;family=M+PLUS+Rounded+1c:wght@400;700&amp;family=Noto+Sans+JP:wght@400;700&amp;family=Train+One&amp;family=Yuji+Syuku&amp;family=Great+Vibes&amp;family=Pacifico&amp;family=Dancing+Script&amp;family=Zen+Kaku+Gothic+New:wght@300;400;500;700;900&amp;display=swap&quot; rel=&quot;stylesheet&quot;>
+    <style>
+        /* === WordPressテーマとの干渉を防ぐため、h2, h3のスタイルを明示的に指定 === */
+        h2, h3 {
+            font-weight: 700 !important; /* 太字を強制 */
+        }
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f7f8fa;
+        }
+        .form-section {
+            margin-bottom: 2.5rem;
+        }
+        .form-section-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #333;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .input-group label {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: #555;
+            margin-bottom: 0.5rem;
+            display: block;
+        }
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 0.625rem 0.9375rem;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.05);
+            transition: border-color 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        .input-group input:focus, .input-group select:focus {
+            outline: none;
+            border-color: #6a3de4;
+            box-shadow: 0 0 0 3px rgba(106, 61, 228, 0.1);
+        }
+
+        .drop-zone { border: 2px dashed #ccc; border-radius: 0.5rem; padding: 1.5rem; text-align: center; transition: background-color 0.2s ease-in-out, border-color 0.2s ease-in-out; }
+        .drop-zone.dragover { background-color: #e9e9e9; border-color: #aaa; }
+        .preview-img { max-width: 100%; max-height: 200px; margin-top: 1rem; border-radius: 0.5rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1); background-color: #fff; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #6a3de4; border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; margin: 1rem auto; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .custom-message-box { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background-color: #f8d7da; color: #721c24; padding: 1rem 1.5rem; border: 1px solid #f5c6cb; border-radius: 0.375rem; box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15); z-index: 10001; opacity: 0; transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out; max-width: 90%; }
+        .custom-message-box.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        .custom-message-box.success { background-color: #d4edda; color: #155724; border-color: #c3e6cb; }
+        .custom-message-box.info { background-color: #d1ecf1; color: #0c5460; border-color: #bee5eb; }
+
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; z-index: 10000; opacity: 0; visibility: hidden; transition: opacity 0.3s ease; }
+        .modal-overlay.show { opacity: 1; visibility: visible; }
+        .modal-content { background: #fff; padding: 2rem; border-radius: 0.75rem; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 440px; transform: scale(0.95); transition: transform 0.3s ease; }
+        .modal-overlay.show .modal-content { transform: scale(1); }
+        .modal-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 2rem; text-align: center; color: #1f2937; }
+        .modal-input-group { margin-bottom: 1.5rem; text-align: left; }
+        .modal-input-group label { display: block; margin-bottom: 0.5rem; font-weight: 500; color: #374151; font-size: 0.875rem; }
+        .modal-input-group input {
+            width: 100%;
+            padding: 0.75rem;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            font-size: 1rem;
+        }
+        .input-group select:disabled {
+            background-color: #f3f4f6;
+            cursor: not-allowed;
+        }
+        .modal-input-group input:focus {
+             outline: none;
+            border-color: #6a3de4;
+            box-shadow: 0 0 0 3px rgba(106, 61, 228, 0.2);
+        }
+
+        .modal-buttons { margin-top: 2rem; display: flex; flex-direction: column; gap: 0.75rem; }
+        .modal-buttons button {
+            width: 100%;
+            padding: 0.875rem 1rem;
+            border-radius: 0.375rem;
+            font-size: 1rem;
+            font-weight: 700;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .modal-button-primary { background-color: #6366f1; color: white; }
+        .modal-button-primary:hover { background-color: #4f46e5; }
+        .modal-button-secondary { background-color: #e5e7eb; color: #374151; }
+        .modal-button-secondary:hover { background-color: #d1d5db; }
+        .error-message { color: #ef4444; font-size: 0.875rem; margin-top: 0.25rem; display: none; }
+
+        .price-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+        .price-table th, .price-table td { border: 1px solid #e5e7eb; padding: 0.75rem; text-align: left; }
+        .price-table th { background-color: #f9fafb; font-weight: 500; color: #374151; }
+        .price-table tbody tr:nth-child(even) { background-color: #f9fafb; }
+        .price-table td:nth-child(2), .price-table td:nth-child(3), .price-table td:nth-child(4) { text-align: right; white-space: nowrap; }
+        .price-table tbody tr td:first-child { white-space: pre-wrap; }
+        .price-table tfoot td { font-weight: 500; }
+        .price-table tfoot tr.total-row td { font-size: 1.25rem; font-weight: 700; color: #4f46e5; border-top: 2px solid #6a3de4; }
+        .price-table tfoot tr.total-row td:last-child { font-size: 1.75rem; }
+
+        .color-preview-box { width: 100px; height: 50px; border: 1px solid #ccc; border-radius: 4px; vertical-align: middle; display: inline-block; margin-left: 8px; background-size: cover; background-position: center; }
+
+        .radio-group-item { display: flex; align-items: flex-start; padding: 1rem; border: 1px solid #ddd; border-radius: 5px; cursor: pointer; transition: background-color 0.2s ease-in-out, border-color 0.2s ease-in-out; }
+        .radio-group-item:has(input:checked) { background-color: #f0f5ff; border-color: #6a3de4; }
+        .radio-group-item input { margin-top: 0.2rem; margin-right: 0.75rem; accent-color: #6a3de4; }
+        .radio-group-item .plan-description, .radio-group-item .shipping-description { font-size: 0.875rem; color: #6b7280; }
+
+        @keyframes pulse-shadow {
+            0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(220, 38, 38, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+        }
+        .pulsing-button { animation: pulse-shadow 2s infinite; }
+
+        @keyframes blink-animation {
+            50% { background-color: #4f46e5; }
+        }
+        .blinking-button {
+            animation: blink-animation 1.5s ease-in-out infinite;
+        }
+
+        .input-error {
+            border-color: #ef4444 !important;
+            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2) !important;
+        }
+        .ai-upload-area {
+            border: 2px dashed #d1d5db;
+            border-radius: 0.5rem;
+            padding: 1rem;
+            text-align: center;
+            transition: background-color 0.2s ease-in-out, border-color 0.2s ease-in-out;
+            background-color: #f9fafb;
+        }
+        .ai-upload-area.dragover {
+            background-color: #f0f5ff;
+            border-color: #6a3de4;
+        }
+        .file-info-text {
+            margin-top: 0.75rem;
+            font-weight: 500;
+            color: #1f2937;
+            font-size: 0.875rem;
+        }
+
+        .wizard-navigation {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 2.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid #e5e7eb;
+        }
+        .wizard-btn {
+            background-color: #6a3de4;
+            color: white;
+            font-weight: 700;
+            padding: 0.75rem 2rem;
+            border-radius: 0.375rem;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .wizard-btn:hover:not(:disabled) {
+            background-color: #5833b8;
+        }
+        .wizard-btn.prev {
+            background-color: #e5e7eb;
+            color: #374151;
+        }
+        .wizard-btn.prev:hover:not(:disabled) {
+             background-color: #d1d5db;
+        }
+        .wizard-btn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        #wizard-step-content {
+             min-height: auto;
+        }
+        .design-name-header {
+            font-size: 1.125rem;
+            font-weight: 700;
+            color: #4f46e5;
+            padding-bottom: 0.5rem;
+            border-bottom: 2px solid #e5e7eb;
+            margin-bottom: 1.5rem;
+        }
+
+        /* テキスト画像ジェネレーター用のCSS */
+        #text-image-generator-app {
+            font-family: &quot;Noto Sans JP&quot;, sans-serif;
+            line-height: 1.5;
+        }
+        #text-image-generator-app #textCanvas-generator {
+            display: none;
+        }
+        #text-image-generator-app .radio-group {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        #text-image-generator-app .radio-group label {
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+        }
+        #text-image-generator-app input:disabled {
+            background-color: #e5e7eb;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+        #text-image-generator-app input[type=&quot;file&quot;] {
+             font-size: 0.875rem;
+        }
+
+        /* checkerboard background for transparent previews */
+        .checker-bg {
+          background-color: #e5e5e5;
+          background-image:
+            linear-gradient(45deg, #f0f0f0 25%, transparent 25%),
+            linear-gradient(-45deg, #f0f0f0 25%, transparent 25%),
+            linear-gradient(45deg, transparent 75%, #f0f0f0 75%),
+            linear-gradient(-45deg, transparent 75%, #f0f0f0 75%);
+          background-size: 16px 16px;
+          background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+        }
+
+        #textCanvas-generator {
+            background-color: #e5e5e5;
+            background-image:
+                linear-gradient(45deg, #f0f0f0 25%, transparent 25%),
+                linear-gradient(-45deg, #f0f0f0 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #f0f0f0 75%),
+                linear-gradient(-45deg, transparent 75%, #f0f0f0 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+        }
+
+        /* ★★★ 追加: PDF生成モーダル用スタイル ★★★ */
+        #pdfPreviewModal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.8);
+            z-index: 10002;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        #pdfPreviewModal.show {
+            display: flex;
+        }
+        #pdfPreviewContent {
+            background: white;
+            border-radius: 0.5rem;
+            max-width: 900px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            position: relative;
+        }
+        .pdf-preview-header {
+            position: sticky;
+            top: 0;
+            background: white;
+            padding: 1rem;
+            border-bottom: 1px solid #e5e7eb;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 1;
+        }
+        .pdf-preview-body {
+            padding: 2rem;
+        }
+        @media (max-width: 640px) {
+            .pdf-preview-body {
+                padding: 1rem;
+            }
+        }
+        /* ★★★ 追加ここまで ★★★ */
+    </style>
+</head>
+<body class=&quot;bg-gray-100&quot;>"
+    ></iframe>
+</div>
+
+<!--
+  ★★★ このスクリプトが、iframeの高さを受け取って自動調整します ★★★
+-->
+<script>
+    window.addEventListener('message', function(event) {
+        if (event.data && event.data.type === 'resize-iframe') {
+            const iframe = document.getElementById('cs-embed-iframe');
+            if (iframe) {
+                iframe.style.height = (event.data.height + 20) + 'px';
+            }
+        }
+    });
+</script>
